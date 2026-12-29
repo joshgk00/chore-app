@@ -27,6 +27,8 @@ npm run test:e2e
 
 All four must pass. Do not skip E2E tests -- they catch integration issues that unit tests miss (rate limiter scope, offline behavior, mutation sequencing).
 
+For local checks on Node 24, use [24.22.0](https://nodejs.org/en/blog/release/v24.22.0) or a newer 24.x release. On 24.19.0, the server can abort in `RemoveEnvironmentCleanupHook` while cleaning up a SQLite statement. Several browser tests can then fail because the app cannot reach the server.
+
 ## Architecture
 
 ```
