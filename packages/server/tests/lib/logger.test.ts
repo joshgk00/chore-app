@@ -1,7 +1,9 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import pino from "pino";
 import { initLogger, getLogger, shutdownLogger } from "../../src/lib/logger.js";
 
 function createTempLogDir(): string {
@@ -19,14 +21,26 @@ function removeTempDir(dir: string): void {
 describe("initLogger", () => {
   const tempDirs: string[] = [];
 
+  beforeEach(() => {
+    vi.spyOn(pino, "destination");
+  });
+
   afterEach(async () => {
+    // Listen before shutdownLogger calls end(). The file may still be opening.
+    const destination = vi.mocked(pino.destination);
+    const closed = destination.mock.results
+      .filter((result) => result.type === "return")
+      .map(({ value }) => once(value, "close"));
+    destination.mockRestore();
     shutdownLogger();
-    // Allow the file stream to fully close before removing temp dirs
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    for (const dir of tempDirs) {
-      removeTempDir(dir);
+    try {
+      await Promise.all(closed);
+    } finally {
+      for (const dir of tempDirs) {
+        removeTempDir(dir);
+      }
+      tempDirs.length = 0;
     }
-    tempDirs.length = 0;
   });
 
   it("returns a pino logger instance", () => {
@@ -78,6 +92,7 @@ describe("initLogger", () => {
     tempDirs.push(dir);
     const logger = initLogger({ level: "info", logDir: dir, maxFileSize: "500k" });
     expect(logger).toBeDefined();
+    expect(pino.destination).toHaveReturnedTimes(1);
   });
 
   it("parses maxFileSize with m suffix", () => {
@@ -85,6 +100,7 @@ describe("initLogger", () => {
     tempDirs.push(dir);
     const logger = initLogger({ level: "info", logDir: dir, maxFileSize: "10m" });
     expect(logger).toBeDefined();
+    expect(pino.destination).toHaveReturnedTimes(1);
   });
 
   it("defaults maxFileSize to 10m when not specified", () => {
@@ -92,6 +108,7 @@ describe("initLogger", () => {
     tempDirs.push(dir);
     const logger = initLogger({ level: "info", logDir: dir });
     expect(logger).toBeDefined();
+    expect(pino.destination).toHaveReturnedTimes(1);
   });
 });
 
