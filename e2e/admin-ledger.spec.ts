@@ -94,19 +94,26 @@ test.describe("Admin Points Ledger", () => {
     await page.goto("/admin/ledger");
     await expect(page.getByText("Total")).toBeVisible({ timeout: 10000 });
 
+    const initialManualCount = await page.locator("[data-entry-type='manual']:visible").count();
     const filterSelect = page.getByLabel(/filter|type/i);
-    await filterSelect.selectOption("manual");
+    const [response] = await Promise.all([
+      page.waitForResponse((resp) =>
+        resp.url().includes("/api/admin/points/ledger") && resp.url().includes("entry_type=manual"),
+      ),
+      filterSelect.selectOption("manual"),
+    ]);
 
-    await page.waitForResponse((resp) =>
-      resp.url().includes("/api/admin/points/ledger") && resp.url().includes("entry_type=manual"),
-    );
-
+    expect(response.ok()).toBe(true);
+    const { data } = await response.json();
+    // Filtering the first page cannot reduce the number of manual entries already shown.
+    expect(data.entries.length).toBeGreaterThanOrEqual(initialManualCount);
     const entryTypes = page.locator("[data-entry-type]");
-    const count = await entryTypes.count();
-    if (count > 0) {
-      for (let i = 0; i < count; i++) {
-        await expect(entryTypes.nth(i)).toHaveAttribute("data-entry-type", "manual");
-      }
+    await expect(entryTypes).toHaveCount(data.entries.length);
+    if (data.entries.length === 0) {
+      await expect(page.getByText("No ledger entries", { exact: true })).toBeVisible();
+    }
+    for (let i = 0; i < data.entries.length; i++) {
+      await expect(entryTypes.nth(i)).toHaveAttribute("data-entry-type", "manual");
     }
   });
 
