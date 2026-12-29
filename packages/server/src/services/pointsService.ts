@@ -1,7 +1,6 @@
 import type Database from "better-sqlite3";
 import type { PointsBalance, LedgerEntry, EntryType, TodayPointActivity } from "@chore-app/shared";
 import { ValidationError } from "../lib/errors.js";
-import { getTimeInTimezone } from "../lib/timeSlots.js";
 import type { ActivityService } from "./activityService.js";
 
 export interface PointsService {
@@ -129,12 +128,39 @@ export function createPointsService(db: Database.Database, activityService: Acti
     return createAdjustmentTx(amount, trimmedNote);
   }
 
+  let activityDay: { timezone: string; formatter: Intl.DateTimeFormat; date: string; start: string } | undefined;
+
+  function getTodayStart(timezone: string): string {
+    const now = Date.now();
+    let formatter = activityDay?.timezone === timezone ? activityDay.formatter : undefined;
+    if (!formatter) {
+      try {
+        formatter = new Intl.DateTimeFormat("en-CA", { timeZone: timezone });
+      } catch {
+        throw new Error(`Invalid timezone: ${timezone}`);
+      }
+    }
+
+    const date = formatter.format(now);
+    if (activityDay?.formatter === formatter && activityDay.date === date) return activityDay.start;
+
+    // Local midnight can repeat or be skipped. Search for the first second of this date,
+    // allowing two days for clocks that move back.
+    let high = Math.floor(now / 1000);
+    let low = high - 48 * 3600;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (formatter.format(mid * 1000) === date) high = mid;
+      else low = mid + 1;
+    }
+
+    const start = new Date(high * 1000).toISOString().slice(0, 19).replace("T", " ");
+    activityDay = { timezone, formatter, date, start };
+    return start;
+  }
+
   function getTodayActivity(timezone: string): TodayPointActivity[] {
-    const now = new Date();
-    const { hours, minutes } = getTimeInTimezone(now, timezone);
-    const localMsElapsed = (hours * 3600 + minutes * 60) * 1000;
-    const midnightUtc = new Date(now.getTime() - localMsElapsed);
-    const todayStr = midnightUtc.toISOString().replace("T", " ").replace("Z", "");
+    const todayStr = getTodayStart(timezone);
 
     const rows = selectTodayEntriesStmt.all(todayStr) as Pick<LedgerRow, "id" | "entry_type" | "amount" | "note" | "created_at">[];
 
