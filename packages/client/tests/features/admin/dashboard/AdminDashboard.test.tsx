@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
+import type { ChoreEngagementAnalytics } from "@chore-app/shared";
 import { server } from "../../../msw/server.js";
 import AdminDashboard from "../../../../src/features/admin/dashboard/AdminDashboard.js";
 
@@ -81,6 +82,13 @@ const mockActivityLog = {
 
 const mockBalance = { total: 150, reserved: 20, available: 130 };
 
+const emptyChoreEngagement: ChoreEngagementAnalytics = {
+  engagementRates: [],
+  inactiveChores: [],
+  submissionTrends: [],
+  windowDays: 14,
+};
+
 const mockRoutineHealth = {
   completionRates: [
     {
@@ -134,6 +142,9 @@ function setupHandlers() {
     http.get("/api/admin/routine-analytics", () =>
       HttpResponse.json({ data: mockRoutineHealth }),
     ),
+    http.get("/api/admin/chore-analytics", () =>
+      HttpResponse.json({ data: emptyChoreEngagement }),
+    ),
   );
 }
 
@@ -171,6 +182,14 @@ describe("AdminDashboard", () => {
     expect(screen.getByText("available points")).toBeInTheDocument();
     expect(screen.getByText("150")).toBeInTheDocument();
     expect(screen.getByText("20")).toBeInTheDocument();
+  });
+
+  it("shows the empty chore engagement card without a details link", async () => {
+    renderDashboard();
+
+    const card = within(screen.getByRole("region", { name: "Chore engagement" }));
+    expect(await card.findByText("No active chores")).toBeInTheDocument();
+    expect(card.queryByRole("link", { name: "View details" })).not.toBeInTheDocument();
   });
 
   it("renders points balance card with earned and reserved", async () => {
