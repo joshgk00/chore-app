@@ -138,6 +138,8 @@ export function createPointsService(db: Database.Database, activityService: Acti
 
     const rows = selectTodayEntriesStmt.all(todayStr) as Pick<LedgerRow, "id" | "entry_type" | "amount" | "note" | "created_at">[];
 
+    if (rows.length === 0) return [];
+
     const { available } = getBalance();
     const todaySum = rows.reduce((sum, row) => sum + row.amount, 0);
 

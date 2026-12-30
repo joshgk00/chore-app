@@ -146,6 +146,24 @@ describe('pointsService', () => {
       expect(result).toEqual([]);
     });
 
+    it('only needs a balance when there are entries today', () => {
+      const insert = db.prepare(
+        `INSERT INTO points_ledger (entry_type, amount, created_at)
+         VALUES ('manual', 10, datetime('now', 'start of day', ?))`,
+      );
+      insert.run('-12 hours');
+      db.aggregate('sum', {
+        start: 0,
+        step: (total: number, amount: number) => total + amount,
+        result: () => { throw new Error('balance unavailable'); },
+      });
+
+      expect(service.getTodayActivity('UTC')).toEqual([]);
+
+      insert.run('+12 hours');
+      expect(() => service.getTodayActivity('UTC')).toThrow('balance unavailable');
+    });
+
     it('returns today entries in descending order with correct running balances', () => {
       seedPointsLedger(db, 10);
       seedPointsLedger(db, 5);
