@@ -49,7 +49,7 @@ test.describe("Admin Rewards CRUD", () => {
 
     const row = getRewardRow(page, name);
     await expect(row).toBeVisible();
-    await expect(row.getByRole("cell", { name: "75" })).toBeVisible();
+    await expect(row.getByRole("cell", { name: "75", exact: true })).toBeVisible();
   });
 
   test("edit an existing reward and confirm changes persist", async () => {
@@ -82,7 +82,7 @@ test.describe("Admin Rewards CRUD", () => {
 
     const row = getRewardRow(page, updatedName);
     await expect(row).toBeVisible();
-    await expect(row.getByRole("cell", { name: "55" })).toBeVisible();
+    await expect(row.getByRole("cell", { name: "55", exact: true })).toBeVisible();
   });
 
   test("archive a reward shows Archived badge", async () => {
