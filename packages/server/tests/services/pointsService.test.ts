@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import { createTestDb, seedTestData } from '../db-helpers.js';
 import { createPointsService, type PointsService } from '../../src/services/pointsService.js';
@@ -18,6 +18,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   db.close();
 });
 
@@ -194,6 +195,39 @@ describe('pointsService', () => {
       expect(result[0].amount).toBe(20);
       expect(result[0].balanceBefore).toBe(100);
       expect(result[0].balanceAfter).toBe(120);
+    });
+
+    it.each([
+      ['UTC', '2026-01-11T16:40:37.108Z', '2026-01-11 00:00:00'],
+      ['America/New_York', '2026-03-08T16:40:00Z', '2026-03-08 05:00:00'],
+      ['America/New_York', '2026-11-01T16:40:00Z', '2026-11-01 04:00:00'],
+      ['America/Santiago', '2026-09-06T16:40:00Z', '2026-09-06 04:00:00'],
+      ['America/Havana', '2026-11-01T16:40:00Z', '2026-11-01 04:00:00'],
+      ['Asia/Kathmandu', '2026-01-11T16:40:00Z', '2026-01-10 18:15:00'],
+    ])('includes the first second of the day in %s at %s', (timezone, now, start) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(now));
+      const insert = db.prepare(
+        `INSERT INTO points_ledger (entry_type, amount, created_at) VALUES ('manual', ?, datetime(?, ?))`,
+      );
+      insert.run(1, start, '-1 second');
+      insert.run(2, start, '+0 seconds');
+      insert.run(3, start, '+20 seconds');
+
+      expect(service.getTodayActivity(timezone).map(row => row.amount)).toEqual([3, 2]);
+    });
+
+    it('updates the cutoff when the household timezone or date changes', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-01-11T23:59:59Z'));
+      db.prepare(
+        "INSERT INTO points_ledger (entry_type, amount, created_at) VALUES ('manual', 5, '2026-01-11 02:00:00')",
+      ).run();
+
+      expect(service.getTodayActivity('America/New_York')).toEqual([]);
+      expect(service.getTodayActivity('UTC')).toHaveLength(1);
+      vi.setSystemTime(new Date('2026-01-12T00:00:00Z'));
+      expect(service.getTodayActivity('UTC')).toEqual([]);
     });
 
     it('uses note as description with fallback to entry_type', () => {
